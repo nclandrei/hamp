@@ -1,5 +1,5 @@
 name: Amp Runner
-version: "0.1.0"
+version: "0.2.0"
 slug: amp_runner
 image: ghcr.io/nclandrei/ha-amp-runner
 description: >-
@@ -28,14 +28,12 @@ map:
     read_only: false
 options:
   amp_api_key: ""
-  runner_id: home-assistant
   remote_terminal: true
   amp_env: false
   share_runner: false
   log_level: info
 schema:
   amp_api_key: password
-  runner_id: match(^[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?$)
   remote_terminal: bool
   amp_env: bool
   share_runner: bool

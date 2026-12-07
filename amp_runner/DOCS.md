@@ -6,13 +6,30 @@ apps, and any thread you start there runs here with full access to Home Assistan
 
 ## Setup
 
-1. Create an access token at <https://ampcode.com/settings/security> (it starts with `sgamp_`).
+1. Create an access token at <https://ampcode.com/settings/security#access-token>. It starts
+   with `sgamp_`.
 2. Open the add-on's **Configuration** tab, paste the token into **Amp access token**, save.
 3. **Start** the add-on. Turn on **Start on boot** and **Watchdog** if they aren't already on.
-4. Open ampcode.com or the Amp app, start a new thread, and pick the runner named
-   `home-assistant` (or whatever you set as **Runner name**). Two directories are offered:
-   the runner's workspace (default, recommended) and `/homeassistant` (the Home Assistant
-   config directory).
+4. Open ampcode.com or the Amp app, start a new thread, and pick the runner named `amp-ha`.
+   Two directories are offered: the runner's workspace (default, recommended) and
+   `/homeassistant` (the Home Assistant config directory).
+
+## Which credential to use
+
+The runner signs in with the token the add-on passes to Amp as `AMP_API_KEY`, the same way
+Amp runs in any [non-interactive environment](https://ampcode.com/docs/cli/execute-mode#non-interactive-environments).
+
+| Credential | Works? |
+| --- | --- |
+| Access token from [Settings → Security](https://ampcode.com/settings/security#access-token), `sgamp_...` | **Yes.** Use this one. |
+| Session token stored by `amp login` | No. It expires within an hour and Amp rejects it in `AMP_API_KEY`. |
+| Scoped access token, `amp_pat_...` | No. It carries only the scopes picked for the HTTP API and Git, even with every scope selected, not a full CLI sign-in. |
+| Service-account API key, `sgamp_sa_...` | Only for workspaces: threads on the runner belong to the workspace's service account, not to you. |
+
+If the token is missing or of the wrong kind, the add-on logs why and stops instead of
+restarting over and over. If Amp rejects the token (revoked, deleted, or not allowed by your
+workspace's **Allow Personal Access Tokens** policy), the log says so once and the add-on retries
+quietly once an hour. Paste a new token and restart the add-on to fix either.
 
 The first start downloads the pre-built image; it does not build on the device.
 
@@ -40,8 +57,7 @@ There are no guardrails. Whoever can start a thread on this runner controls your
 
 | Option | Default | Description |
 | --- | --- | --- |
-| `amp_api_key` | – | Access token from ampcode.com (`sgamp_...`). Required. |
-| `runner_id` | `home-assistant` | Name shown in the runner picker. Must be a valid hostname. |
+| `amp_api_key` | – | Access token from ampcode.com (`sgamp_...`). Required. See above. |
 | `remote_terminal` | `true` | Enables the Terminal pane in threads on ampcode.com. |
 | `amp_env` | `false` | Inject Secrets & Env Vars configured on ampcode.com into threads. |
 | `share_runner` | `false` | Share the runner with your whole Amp workspace. |
@@ -49,9 +65,20 @@ There are no guardrails. Whoever can start a thread on this runner controls your
 
 ## Updates
 
-The Amp CLI updates itself: the runner checks hourly and restarts into the new version when no
-thread is running. Updating the add-on itself only matters for changes to the add-on's own
-files (`AGENTS.md`, helper scripts, configuration).
+The Amp CLI keeps itself up to date; you never need to update the add-on for a new Amp
+release:
+
+- Every time the add-on starts, it runs `amp update` before starting the runner.
+- While it runs, the runner [checks hourly](https://ampcode.com/docs/cli/runners#keep-a-runner-updated)
+  and restarts into the new version once no thread is running. The add-on keeps
+  `amp.updates.mode` at `"auto"` and `amp.runner.autoUpdate.enabled` at `true` so this stays on.
+- The updated CLI lives in `/data` and is never replaced by the older copy bundled in the image.
+
+Update the add-on itself only for changes to its own files (`AGENTS.md`, helper scripts,
+configuration).
+
+The runner is always named `amp-ha`, so restarts and updates never leave a second runner
+behind.
 
 ## Where things are stored
 

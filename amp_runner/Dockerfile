@@ -17,8 +17,8 @@ RUN apt-get update \
         python3-websockets \
     && rm -rf /var/lib/apt/lists/*
 
-# Install the Amp CLI into the image. run.sh copies it to /data on first start so the
-# runner's self-updates land on persistent storage.
+# Bootstrap copy of the Amp CLI. run.sh installs it into /data only when no working CLI is
+# there yet; from then on the copy in /data updates itself and is never replaced by this one.
 RUN set -eu; \
     case "$(uname -m)" in \
         aarch64|arm64) target=linux-arm64 ;; \

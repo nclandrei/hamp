@@ -3,7 +3,7 @@
 A Home Assistant add-on repository with one add-on, **Amp Runner**, which turns your Home
 Assistant machine (Home Assistant Green, Yellow, or any HAOS/Supervised install) into an
 [Amp runner](https://ampcode.com/docs/cli/runners). Start a thread from ampcode.com or the Amp
-iOS/macOS app, pick the `home-assistant` runner, and the agent runs on the box with full access
+iOS/macOS app, pick the `amp-ha` runner, and the agent runs on the box with full access
 to Home Assistant:
 
 - "Turn off the living room lights and the TV."
@@ -16,12 +16,14 @@ to Home Assistant:
    `https://github.com/nclandrei/HAmp`, **Add**, then close and refresh the store.
 2. Install **Amp Runner** from the new "HAmp" section. The Green pulls a pre-built image;
    it does not compile one locally.
-3. Create an access token at <https://ampcode.com/settings/security>, paste it into the
-   add-on's **Configuration → Amp access token**, save, **Start**.
+3. Create an access token at <https://ampcode.com/settings/security#access-token> (it starts
+   with `sgamp_`), paste it into the add-on's **Configuration → Amp access token**, save,
+   **Start**. Not an `amp login` session token, a scoped `amp_pat_` token, or a workspace
+   service-account key; see [Which credential to use](amp_runner/DOCS.md#which-credential-to-use).
 4. Keep **Start on boot** and **Watchdog** on. The runner is now online whenever the machine is.
 
 Then open the Amp app or ampcode.com, start a new thread, and select the runner
-`home-assistant`. See [amp_runner/DOCS.md](amp_runner/DOCS.md) for options and details.
+`amp-ha`. See [amp_runner/DOCS.md](amp_runner/DOCS.md) for options and details.
 
 ## How it works
 
@@ -29,8 +31,8 @@ Then open the Amp app or ampcode.com, start a new thread, and select the runner
 ┌──────────────────────┐   HTTPS   ┌──────────────────────────────────────────────────┐
 │ Amp iOS / Web / CLI  │──────────▶│ Home Assistant OS                                │
 │  new thread on       │           │ ┌──────────────────────────────────────────────┐ │
-│  runner:home-assist. │◀──────────│ │ Amp Runner add-on (Debian container)         │ │
-└──────────────────────┘ ampcode.com│ │  amp --no-tui --runner-id home-assistant     │ │
+│  runner:amp-ha       │◀──────────│ │ Amp Runner add-on (Debian container)         │ │
+└──────────────────────┘ ampcode.com│ │  amp --no-tui --runner-id amp-ha             │ │
                                    │ │  workspace: /data/workspace (AGENTS.md, bin/)│ │
                                    │ └───────────────┬──────────────────────────────┘ │
                                    │                 │ SUPERVISOR_TOKEN               │
@@ -44,8 +46,9 @@ Then open the Amp app or ampcode.com, start a new thread, and select the runner
 
 The add-on declares `homeassistant_api` and `hassio_api` (role `admin`), so threads talk to
 Home Assistant through the Supervisor proxy with the token the Supervisor injects. No
-long-lived Home Assistant token is created or stored. The Amp CLI itself keeps up to date on
-its own; the add-on only needs updating when its own files change.
+long-lived Home Assistant token is created or stored. The Amp CLI updates itself when the
+add-on starts and hourly while it runs; the add-on only needs updating when its own files
+change.
 
 ## Layout
 

@@ -15,46 +15,68 @@ option_true() {
 
 bashio::log.level "$(option log_level info)"
 
+TOKEN_HELP="Create an access token at https://ampcode.com/settings/security#access-token (it starts with sgamp_), paste it into the add-on's Configuration tab as 'Amp access token', save, and restart the add-on."
+
+# A missing or wrong kind of token cannot fix itself, so say why once and stop cleanly
+# (exit 0, so the watchdog does not restart the add-on into the same error).
+stop_for_token() {
+    bashio::log.fatal "$1"
+    bashio::log.fatal "${TOKEN_HELP}"
+    exit 0
+}
+
 AMP_API_KEY="$(option amp_api_key)"
-if [[ -z "${AMP_API_KEY}" ]]; then
-    bashio::log.fatal
-    bashio::log.fatal "The 'amp_api_key' option is empty."
-    bashio::log.fatal "Create an access token at https://ampcode.com/settings/security (it starts"
-    bashio::log.fatal "with sgamp_), paste it into the add-on configuration and start again."
-    bashio::log.fatal
-    bashio::exit.nok
-fi
-if [[ "${AMP_API_KEY}" != sgamp_* ]]; then
-    bashio::log.warning "amp_api_key does not start with 'sgamp_'; Amp rejects session tokens from 'amp login'. Use an access token from ampcode.com/settings/security."
-fi
+case "${AMP_API_KEY}" in
+    "")
+        stop_for_token "No Amp access token is configured." ;;
+    amp_pat_*)
+        stop_for_token "The configured token is a scoped access token (amp_pat_...). Those only cover the HTTP API and Git; the runner needs a full access token." ;;
+    sgamp_sa_*)
+        bashio::log.warning "The configured token is a workspace service-account key: threads on this runner belong to the service account, not to you." ;;
+    sgamp_*) ;;
+    *)
+        stop_for_token "The configured token does not start with sgamp_. Session tokens from 'amp login' expire within an hour and are rejected." ;;
+esac
 
 # Everything Amp writes (settings, account, logs, self-updated binary) lives under /data so it
 # survives add-on restarts and updates.
 export HOME=/data/home
 export AMP_API_KEY
+unset AMP_SKIP_UPDATE_CHECK
 
-RUNNER_ID="$(option runner_id home-assistant)"
+# One fixed runner ID, so restarts and add-on updates never leave a second runner behind.
+RUNNER_ID=amp-ha
 WORKSPACE=/data/workspace
 TEMPLATE=/opt/workspace
 AMP_BIN="${HOME}/.amp/bin/amp"
+SETTINGS="${HOME}/.config/amp/settings.json"
 
 mkdir -p "${HOME}/.amp/bin" "${HOME}/.config/amp" "${WORKSPACE}"
+export PATH="${HOME}/.amp/bin:${WORKSPACE}/bin:${PATH}"
 
 # ---------------------------------------------------------------------------
-# Amp CLI binary: copy the image's build into /data on first start or when the image
-# carries a newer release than the persisted (self-updated) copy.
+# Amp CLI binary. The copy in /data is the one that updates itself; the image's build is
+# only a bootstrap for the first start (or a broken copy), so it never replaces a newer CLI.
 # ---------------------------------------------------------------------------
-image_version="$(cat /opt/amp/version)"
-installed_version=""
-if [[ -x "${AMP_BIN}" ]]; then
-    installed_version="$("${AMP_BIN}" --version 2>/dev/null | awk 'NR==1 {print $1}')" || installed_version=""
-fi
-if [[ -z "${installed_version}" ]] \
-    || [[ "$(printf '%s\n%s\n' "${installed_version}" "${image_version}" | sort -V | tail -n1)" != "${installed_version}" ]]; then
-    bashio::log.info "Installing Amp CLI ${image_version} into ${AMP_BIN}"
+if ! "${AMP_BIN}" --version >/dev/null 2>&1; then
+    bashio::log.info "Installing the bundled Amp CLI $(cat /opt/amp/version) into ${AMP_BIN}"
     install -m 0755 /opt/amp/bin/amp "${AMP_BIN}"
 fi
-export PATH="${HOME}/.amp/bin:${WORKSPACE}/bin:${PATH}"
+if result="$(timeout 300 amp update --porcelain 2>/dev/null | tail -n1)"; then
+    bashio::log.info "Amp CLI update check: ${result}"
+else
+    bashio::log.warning "Could not update the Amp CLI now; the runner retries on its own every hour."
+fi
+
+# The runner's hourly self-update is on by default; make sure the settings never turn it off.
+[[ -s "${SETTINGS}" ]] || echo '{}' > "${SETTINGS}"
+if jq '.["amp.updates.mode"] = "auto" | .["amp.runner.autoUpdate.enabled"] = true' \
+    "${SETTINGS}" > "${SETTINGS}.tmp" 2>/dev/null; then
+    mv "${SETTINGS}.tmp" "${SETTINGS}"
+else
+    rm -f "${SETTINGS}.tmp"
+    bashio::log.warning "${SETTINGS} is not plain JSON; check that it does not disable amp.updates.mode or amp.runner.autoUpdate.enabled."
+fi
 
 # ---------------------------------------------------------------------------
 # Workspace: the directory the runner serves. bin/ is always restored from the add-on;
@@ -120,25 +142,45 @@ if option_true share_runner; then
 fi
 
 cd "${WORKSPACE}"
-bashio::log.info "Amp CLI $(amp --version 2>/dev/null | awk 'NR==1 {print $1}')"
+bashio::log.info "Amp CLI $(amp --version 2>/dev/null | awk 'NR==1 {print $1}'), runner '${RUNNER_ID}'"
 bashio::log.info "Workspace: ${WORKSPACE}; flags: ${args[*]}"
 
-# Keep the runner alive for as long as the add-on runs. Amp's own self-update restarts the
-# process; a crash or a network outage at boot just gets retried.
+# Keep exactly one runner alive for as long as the add-on runs. Its hourly self-update
+# installs into ${AMP_BIN} and restarts into the new version; if that leaves the new process
+# running after the old one exits, wait for it instead of starting a second runner.
+# A rejected token is retried hourly and quietly; other quick failures (no network at boot)
+# back off up to 5 minutes.
+RUN_LOG=/tmp/amp-runner.log
 delay=5
+token_rejected=false
 while true; do
+    while pgrep -f -- "--no-tui --runner-id ${RUNNER_ID}" >/dev/null; do
+        sleep 30
+    done
     bashio::log.info "Starting Amp runner '${RUNNER_ID}'"
     started=${SECONDS}
-    if amp "${args[@]}"; then
-        bashio::log.info "Amp runner exited; restarting in ${delay}s"
-    else
-        bashio::log.warning "Amp runner exited with status $?; restarting in ${delay}s"
+    status=0
+    amp "${args[@]}" 2>&1 | tee "${RUN_LOG}" || status=$?
+
+    if (( SECONDS - started < 120 )) \
+        && grep -qiE 'permission-denied|Invalid or missing API key|not authorized|Access token expired|Session expired' "${RUN_LOG}"; then
+        if [[ "${token_rejected}" == false ]]; then
+            bashio::log.error "Amp rejected the configured access token (see the error above)."
+            bashio::log.error "${TOKEN_HELP}"
+            bashio::log.error "Retrying once an hour until then."
+            token_rejected=true
+        fi
+        sleep 3600
+        continue
     fi
-    sleep "${delay}"
-    # Back off on quick failures (bad token, no network yet); reset after a healthy run.
+    token_rejected=false
+
     if (( SECONDS - started > 120 )); then
         delay=5
-    elif (( delay < 120 )); then
+    fi
+    bashio::log.warning "Amp runner exited (status ${status}); restarting in ${delay}s"
+    sleep "${delay}"
+    if (( delay < 300 )); then
         delay=$(( delay * 2 ))
     fi
 done

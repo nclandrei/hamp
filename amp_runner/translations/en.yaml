@@ -2,13 +2,9 @@ configuration:
   amp_api_key:
     name: Amp access token
     description: >-
-      Access token from https://ampcode.com/settings/security (starts with sgamp_). The runner
-      uses it to sign in to your Amp account.
-  runner_id:
-    name: Runner name
-    description: >-
-      The name shown in the runner picker on ampcode.com and in the Amp apps. Must be a valid
-      hostname (letters, digits, hyphens).
+      Access token from https://ampcode.com/settings/security#access-token (starts with
+      sgamp_). Not an `amp login` session token, a scoped amp_pat_ token, or a workspace
+      service-account key.
   remote_terminal:
     name: Remote terminal
     description: Allow opening a terminal into this runner from the thread view on ampcode.com.
