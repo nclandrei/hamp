@@ -1,5 +1,5 @@
 name: Amp Runner
-version: "0.2.0"
+version: "0.3.0"
 slug: amp_runner
 image: ghcr.io/nclandrei/ha-amp-runner
 description: >-
@@ -37,4 +37,6 @@ schema:
   remote_terminal: bool
   amp_env: bool
   share_runner: bool
+  task_sha256: str?
+  task_interval_seconds: int(60,86400)?
   log_level: list(trace|debug|info|notice|warning|error|fatal)

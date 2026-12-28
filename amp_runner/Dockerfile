@@ -36,7 +36,7 @@ RUN set -eu; \
     echo "$version" > /opt/amp/version
 
 COPY rootfs /
-RUN chmod a+x /run.sh /opt/workspace/bin/*
+RUN chmod a+x /run.sh /opt/workspace/bin/* /etc/services.d/workspace-task/run
 
 LABEL \
     io.hass.version="${BUILD_VERSION}" \

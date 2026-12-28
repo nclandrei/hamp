@@ -14,6 +14,21 @@ apps, and any thread you start there runs here with full access to Home Assistan
    Two directories are offered: the runner's workspace (default, recommended) and
    `/homeassistant` (the Home Assistant config directory).
 
+## Optional periodic task
+
+Leave `task_sha256` unset to run no task. To enable it, review a trusted Python script, save it as
+`/data/workspace/.amp/in/task.py`, set the option to its lowercase SHA-256, and restart the add-on.
+The script has the add-on's Home Assistant permissions. It runs from `/data/workspace` with Python
+isolated mode, without the Amp API key in its environment. This is not a sandbox. Output is discarded.
+The task runs at startup and every `task_interval_seconds` (60 to 86400, default 60), skipping missed ticks while busy, with a 25-minute limit.
+Changing the script stops execution until you approve its new digest. Clear the option and restart to disable it.
+
+Keep installation-specific scripts and settings in the add-on's persistent `.amp/in/` directory,
+outside the image. Use permissions 700 on the directory and 600 on files, and check that Git ignores
+them before adding credentials. On upgraded installations with a customized `.gitignore`, add `.amp/in/`
+yourself if needed. Never put private values in this repository, the digest field, or command arguments.
+Anyone with access to the add-on or its backups may be able to read these files. Keep workspace sharing off.
+
 ## Which credential to use
 
 The runner signs in with the token the add-on passes to Amp as `AMP_API_KEY`, the same way

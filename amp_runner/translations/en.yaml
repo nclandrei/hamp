@@ -18,6 +18,14 @@ configuration:
     description: >-
       Let every member of your Amp workspace start threads on this machine. Threads run as
       this add-on with full access to Home Assistant. Leave off unless you trust everyone.
+  task_sha256:
+    name: Periodic Python task SHA-256
+    description: >-
+      Optional. Run .amp/in/task.py only when its SHA-256 matches.
+      The script runs with Home Assistant access. Only pin code you trust.
+  task_interval_seconds:
+    name: Periodic task interval in seconds
+    description: Defaults to 60. An interval alone does not enable a task.
   log_level:
     name: Log level
     description: Verbosity of the add-on's own log output.

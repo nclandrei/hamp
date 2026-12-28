@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.3.0
+
+- Optionally run a pinned workspace Python task once a minute under s6, independent of Amp.
+
 ## 0.2.0
 
 - The Amp CLI updates itself on every start and hourly while running; the older CLI bundled

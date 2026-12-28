@@ -1,0 +1,31 @@
+#!/usr/bin/with-contenv bash
+set -eu
+pin=$(jq -r '.task_sha256 // empty' /data/options.json)
+[[ -n $pin ]] || exec sleep infinity
+interval=$(jq -r '.task_interval_seconds // 60' /data/options.json)
+[[ $pin =~ ^[a-f0-9]{64}$ && $interval =~ ^[1-9][0-9]{1,4}$ ]] && (( interval >= 60 && interval <= 86400 )) || {
+    echo 'Check periodic task digest and interval.' >&2
+    exec sleep infinity
+}
+cd /data/workspace
+while true; do
+    start=$SECONDS
+    if ! timeout -k 10 1500 python3 -I - "$pin" >/dev/null 2>&1 <<'PY'
+import hashlib, os, pathlib, sys
+for name in list(os.environ):
+    if name != 'SUPERVISOR_TOKEN':
+        del os.environ[name]
+os.environ['PATH'] = '/usr/bin:/bin'
+path = pathlib.Path('.amp/in/task.py')
+source = path.read_bytes()
+if hashlib.sha256(source).hexdigest() != sys.argv[1]:
+    sys.exit(1)
+sys.argv = [str(path)]
+__file__ = str(path)
+exec(compile(source, __file__, 'exec'))
+PY
+    then
+        echo 'Periodic task failed or did not match its approved digest.' >&2
+    fi
+    sleep "$((interval - (SECONDS - start) % interval))"
+done
